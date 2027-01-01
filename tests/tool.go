@@ -6245,6 +6245,37 @@ func RunPostgresListTableStatsTest(t *testing.T, ctx context.Context, pool *pgxp
 	}
 }
 
+// RunPostgresJSONNumbersTest checks that numbers inside json and jsonb values
+// come back with all their digits.
+func RunPostgresJSONNumbersTest(t *testing.T, opts ...ToolExecOption) {
+	config := &ToolExecConfig{}
+	for _, opt := range opts {
+		opt(config)
+	}
+
+	for _, typ := range []string{"json", "jsonb"} {
+		t.Run(typ, func(t *testing.T) {
+			sql := fmt.Sprintf(`SELECT '{"id": 9007199254740993}'::%[1]s AS doc, ARRAY['18014398509481985'::%[1]s] AS docs`, typ)
+			statusCode, got, mcpResp := invokeToolForResult(t, "my-exec-sql-tool", map[string]any{"sql": sql}, config.isMCP)
+			if statusCode != http.StatusOK {
+				t.Fatalf("wrong status code: got %d, want %d, body: %s", statusCode, http.StatusOK, got)
+			}
+			if mcpResp != nil {
+				// got went through float64 in the test helper, compare the raw text
+				got = ""
+				for _, content := range mcpResp.Result.Content {
+					got += content.Text
+				}
+			}
+			for _, want := range []string{"9007199254740993", "18014398509481985"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("result has no %s: %s", want, got)
+				}
+			}
+		})
+	}
+}
+
 // cleanupOldSchemas cleans up schemas that were created more than 1 hour ago
 func cleanupOldSchemas(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	rows, err := pool.Query(ctx, "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'test\\_proc\\_%'")

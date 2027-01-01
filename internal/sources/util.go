@@ -34,10 +34,34 @@ import (
 	"github.com/google/uuid"
 	"github.com/googleapis/mcp-toolbox/internal/log"
 	"github.com/googleapis/mcp-toolbox/internal/util"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
+
+// KeepJSONNumbers is a pgxpool AfterConnect hook that makes json and jsonb
+// values keep their numbers exactly as PostgreSQL returns them. By default pgx
+// decodes every number inside a document into a float64, which silently rounds
+// integers above 2^53, e.g. {"id": 9007199254740993} to {"id": 9007199254740992}.
+func KeepJSONNumbers(_ context.Context, conn *pgx.Conn) error {
+	registerJSONCodecs(conn.TypeMap())
+	return nil
+}
+
+// registerJSONCodecs replaces the json and jsonb codecs of m, and those of their
+// arrays, with ones that decode numbers into json.Number.
+func registerJSONCodecs(m *pgtype.Map) {
+	unmarshal := func(data []byte, v any) error {
+		return util.DecodeJSON(bytes.NewReader(data), v)
+	}
+	jsonType := &pgtype.Type{Name: "json", OID: pgtype.JSONOID, Codec: &pgtype.JSONCodec{Marshal: json.Marshal, Unmarshal: unmarshal}}
+	jsonbType := &pgtype.Type{Name: "jsonb", OID: pgtype.JSONBOID, Codec: &pgtype.JSONBCodec{Marshal: json.Marshal, Unmarshal: unmarshal}}
+	m.RegisterType(jsonType)
+	m.RegisterType(jsonbType)
+	m.RegisterType(&pgtype.Type{Name: "_json", OID: pgtype.JSONArrayOID, Codec: &pgtype.ArrayCodec{ElementType: jsonType}})
+	m.RegisterType(&pgtype.Type{Name: "_jsonb", OID: pgtype.JSONBArrayOID, Codec: &pgtype.ArrayCodec{ElementType: jsonbType}})
+}
 
 // NormalizeValue converts specific database types to friendly representations (e.g. UUID to string).
 func NormalizeValue(val any, oid uint32) any {

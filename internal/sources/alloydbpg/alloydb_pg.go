@@ -242,6 +242,8 @@ func initAlloyDBPgConnectionPool(ctx context.Context, tracer trace.Tracer, name,
 		return d.Dial(ctx, i)
 	}
 
+	config.AfterConnect = sources.KeepJSONNumbers
+
 	// Interact with the driver directly as you normally would
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

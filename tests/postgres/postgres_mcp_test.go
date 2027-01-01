@@ -161,6 +161,7 @@ func TestPostgresMCPCallTool(t *testing.T) {
 	tests.RunPostgresListQueryStatsTest(t, ctx, pool, tests.WithMCPExec())
 	tests.RunPostgresGetColumnCardinalityTest(t, ctx, pool, tests.WithMCPExec())
 	tests.RunPostgresListTableStatsTest(t, ctx, pool, tests.WithMCPExec())
+	tests.RunPostgresJSONNumbersTest(t, tests.WithMCPExec())
 	tests.RunPostgresListPublicationTablesTest(t, ctx, pool, tests.WithMCPExec())
 	tests.RunPostgresListTableSpacesTest(t, tests.WithMCPExec())
 	tests.RunPostgresListPgSettingsTest(t, ctx, pool, tests.WithMCPExec())
