@@ -173,6 +173,8 @@ func initPostgresConnectionPool(ctx context.Context, tracer trace.Tracer, name, 
 		config.ConnConfig.ConnectTimeout = time.Duration(*connectTimeout) * time.Second
 	}
 
+	config.AfterConnect = sources.KeepJSONNumbers
+
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("unable to create connection pool: %w", err)

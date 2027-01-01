@@ -16,6 +16,7 @@ package sources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -58,6 +59,48 @@ func TestNormalizeValueBits(t *testing.T) {
 	result := NormalizeValue([]any{pgtype.Bits{Bytes: []byte{0x80}, Len: 1, Valid: true}, nil}, 1561)
 	if arr, ok := result.([]any); !ok || len(arr) != 2 || arr[0] != "1" || arr[1] != nil {
 		t.Errorf("Expected []any with normalized bit values, got %#v", result)
+	}
+}
+
+func TestRegisterJSONCodecs(t *testing.T) {
+	m := pgtype.NewMap()
+	registerJSONCodecs(m)
+
+	doc := `{"id":9007199254740993,"price":1.10,"tags":[18014398509481985]}`
+	tcs := []struct {
+		name   string
+		oid    uint32
+		format int16
+		src    []byte
+		want   string
+	}{
+		{name: "json", oid: pgtype.JSONOID, format: pgtype.TextFormatCode, src: []byte(doc), want: doc},
+		{name: "jsonb text", oid: pgtype.JSONBOID, format: pgtype.TextFormatCode, src: []byte(doc), want: doc},
+		{name: "jsonb binary", oid: pgtype.JSONBOID, format: pgtype.BinaryFormatCode, src: append([]byte{1}, doc...), want: doc},
+		{name: "json array", oid: pgtype.JSONArrayOID, format: pgtype.TextFormatCode, src: []byte(`{9007199254740993,NULL}`), want: `[9007199254740993,null]`},
+		{name: "jsonb array", oid: pgtype.JSONBArrayOID, format: pgtype.TextFormatCode, src: []byte(`{9007199254740993,NULL}`), want: `[9007199254740993,null]`},
+		{name: "scalar", oid: pgtype.JSONBOID, format: pgtype.TextFormatCode, src: []byte(`"text"`), want: `"text"`},
+		{name: "json null", oid: pgtype.JSONBOID, format: pgtype.TextFormatCode, src: []byte(`null`), want: `null`},
+		{name: "SQL NULL", oid: pgtype.JSONBOID, format: pgtype.TextFormatCode, src: nil, want: `null`},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			dt, ok := m.TypeForOID(tc.oid)
+			if !ok {
+				t.Fatalf("no type registered for OID %d", tc.oid)
+			}
+			val, err := dt.Codec.DecodeValue(m, tc.oid, tc.format, tc.src)
+			if err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+			got, err := json.Marshal(val)
+			if err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+			if string(got) != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
