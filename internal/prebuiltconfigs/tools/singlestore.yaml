@@ -33,6 +33,8 @@ name: list_tables
 type: singlestore-sql
 source: singlestore-source
 description: Lists detailed schema information (object type, columns, constraints, indexes, triggers, comment) as JSON for user-created tables (ordinary or partitioned). Filters by a comma-separated list of names. If names are omitted, lists all tables in user schemas.
+annotations:
+  readOnlyHint: true
 statement: |
   WITH constraint_columns_cte AS (
       SELECT
