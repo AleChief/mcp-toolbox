@@ -3004,7 +3004,7 @@ func RunPostgresListDatabaseStatsTest(t *testing.T, ctx context.Context, pool *p
 		{
 			name:           "sort by size",
 			toolName:       "list_database_stats",
-			args:           map[string]any{"sort_by": "size", "database_name": dbName2},
+			args:           map[string]any{"order_by": "size", "database_name": dbName2},
 			wantStatusCode: http.StatusOK,
 			want:           []map[string]interface{}{db2Want},
 		},
@@ -3114,6 +3114,13 @@ func RunPostgresListDatabaseStatsTest(t *testing.T, ctx context.Context, pool *p
 		want := rolledBack * 100 / (commits + rolledBack)
 		if diff := ratio - want; diff > 0.006 || diff < -0.006 {
 			t.Errorf("rollback_ratio_percent = %v, want %.2f (xact_commit=%v, xact_rollback=%v)", ratio, want, commits, rolledBack)
+		}
+	})
+
+	t.Run("unknown order_by", func(t *testing.T) {
+		_, resultString, _ := invokeToolForResult(t, "list_database_stats", map[string]any{"order_by": "sizes"}, config.isMCP)
+		if !strings.Contains(resultString, `"order_by"`) {
+			t.Fatalf("expected an error that names order_by, got: %s", resultString)
 		}
 	})
 }
@@ -6239,6 +6246,44 @@ func RunPostgresListTableStatsTest(t *testing.T, ctx context.Context, pool *pgxp
 					if ok1 && ok2 && current < next {
 						t.Logf("warning: results may not be sorted by total_size_bytes descending")
 					}
+				}
+			}
+		})
+	}
+
+	t.Run("list table stats with unknown sort_by", func(t *testing.T) {
+		_, resultString, _ := invokeToolForResult(t, "list_table_stats", map[string]any{"sort_by": "sizes"}, config.isMCP)
+		if !strings.Contains(resultString, `"sort_by"`) {
+			t.Fatalf("expected an error that names sort_by, got: %s", resultString)
+		}
+	})
+}
+
+// RunPostgresJSONNumbersTest checks that numbers inside json and jsonb values
+// come back with all their digits.
+func RunPostgresJSONNumbersTest(t *testing.T, opts ...ToolExecOption) {
+	config := &ToolExecConfig{}
+	for _, opt := range opts {
+		opt(config)
+	}
+
+	for _, typ := range []string{"json", "jsonb"} {
+		t.Run(typ, func(t *testing.T) {
+			sql := fmt.Sprintf(`SELECT '{"id": 9007199254740993}'::%[1]s AS doc, ARRAY['18014398509481985'::%[1]s] AS docs`, typ)
+			statusCode, got, mcpResp := invokeToolForResult(t, "my-exec-sql-tool", map[string]any{"sql": sql}, config.isMCP)
+			if statusCode != http.StatusOK {
+				t.Fatalf("wrong status code: got %d, want %d, body: %s", statusCode, http.StatusOK, got)
+			}
+			if mcpResp != nil {
+				// got went through float64 in the test helper, compare the raw text
+				got = ""
+				for _, content := range mcpResp.Result.Content {
+					got += content.Text
+				}
+			}
+			for _, want := range []string{"9007199254740993", "18014398509481985"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("result has no %s: %s", want, got)
 				}
 			}
 		})

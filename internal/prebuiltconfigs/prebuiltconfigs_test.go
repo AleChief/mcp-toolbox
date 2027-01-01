@@ -15,9 +15,15 @@
 package prebuiltconfigs
 
 import (
+	"bytes"
+	"errors"
+	"io"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -110,6 +116,42 @@ func TestLoadPrebuiltToolYAMLs(t *testing.T) {
 		}
 
 	})
+}
+
+// The *-sql tool types are destructive by default because they run whatever
+// statement the config gives them. A prebuilt tool whose statement is a fixed
+// SELECT only reads, so it has to say so.
+func TestPrebuiltSelectToolsAreReadOnly(t *testing.T) {
+	isSelect := regexp.MustCompile(`(?i)^[\s(]*(SELECT|WITH)\b`)
+
+	configsMap, _, err := loadPrebuiltToolYAMLs()
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	for source, config := range configsMap {
+		decoder := yaml.NewDecoder(bytes.NewReader(config))
+		for {
+			var doc struct {
+				Kind        string `yaml:"kind"`
+				Name        string `yaml:"name"`
+				Statement   string `yaml:"statement"`
+				Annotations struct {
+					ReadOnlyHint bool `yaml:"readOnlyHint"`
+				} `yaml:"annotations"`
+			}
+			if err := decoder.Decode(&doc); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				t.Fatalf("unable to decode prebuilt config %q: %s", source, err)
+			}
+			if doc.Kind != "tool" || !isSelect.MatchString(doc.Statement) || strings.Contains(doc.Statement, "{{") {
+				continue
+			}
+			if !doc.Annotations.ReadOnlyHint {
+				t.Errorf("prebuilt tool %q of %q only reads, want annotations.readOnlyHint: true", doc.Name, source)
+			}
+		}
+	}
 }
 
 func TestGetPrebuiltTool(t *testing.T) {
