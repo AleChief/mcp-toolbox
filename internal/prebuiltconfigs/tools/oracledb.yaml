@@ -32,6 +32,8 @@ name: list_tables
 type: oracle-sql
 source: oracle-source
 description: Lists all user tables in the connected schema, including segment size, row count, and last analyzed date. Filters by a comma-separated list of names. If names are omitted, lists all tables in the current user's schema.
+annotations:
+  readOnlyHint: true
 statement: |
   SELECT
         t.table_name,
@@ -53,6 +55,8 @@ name: list_active_sessions
 type: oracle-sql
 source: oracle-source
 description: List the top N (default 50) currently running database sessions (STATUS='ACTIVE'), showing SID, OS User, Program, and the current SQL statement text.
+annotations:
+  readOnlyHint: true
 statement: |
   SELECT
          s.sid,
@@ -99,6 +103,8 @@ name: list_top_sql_by_resource
 type: oracle-sql
 source: oracle-source
 description: List the top N (default 5) SQL statements from the library cache based on a chosen resource metric (CPU, I/O, or Elapsed Time). Shows SQL ID, execution count, buffer gets, disk reads, CPU time, and elapsed time.
+annotations:
+  readOnlyHint: true
 statement: |
   SELECT
       sql_id,
@@ -132,6 +138,8 @@ name: list_tablespace_usage
 type: oracle-sql
 source: oracle-source
 description: List tablespace names, total size, free space, and used percentage to monitor storage utilization.
+annotations:
+  readOnlyHint: true
 statement: |
   SELECT
       t.tablespace_name,
@@ -153,6 +161,8 @@ name: list_invalid_objects
 type: oracle-sql
 source: oracle-source
 description: Lists all database objects that are in an invalid state, requiring recompilation (e.g., procedures, functions, views).
+annotations:
+  readOnlyHint: true
 statement: |
   SELECT
       owner,
